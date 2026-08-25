@@ -1,6 +1,6 @@
 # 결 — 오늘의 마음을 남겨두는 곳
 
-상담이 아니라, 맥락을 기억하고 되물어서 스스로 감정을 정리하도록 돕는 짧은 체크인 프로토타입입니다.
+상담이 아니라, 맥락을 기억하고 되물어서 스스로 감정을 정리하도록 돕는 체크인 앱입니다.
 
 > 이 프로젝트는 출시를 목표로 한 완결형 제품이 아니라, "가이드형·개방형 인터페이스가 아닌
 > 하이브리드 구조가 실제로 이탈을 줄이는가"라는 리서치 질문을 인터랙션으로 검증해보기 위한
@@ -19,43 +19,87 @@
 - **상담이 아니라 기록** — AI는 조언·해결책·진단을 생성하지 않습니다. 이전 발화를 기억하며
   되묻기만 합니다. (`api/chat.ts`의 시스템 프롬프트 참고)
 - **감정은 단정하지 않고 제안** — AI가 감정을 짚을 때는 항상 2~4개의 감정 칩으로 제시되고,
-  사용자가 탭 한 번으로 확인하거나 정정할 수 있습니다. 버튼 때문에 대화 맥락이 끊기는 문제를
-  피하기 위해, 칩은 항상 "직접 쓸게요" 이탈구를 함께 제공합니다.
+  사용자가 탭 한 번으로 확인하거나 정정할 수 있습니다. 칩은 실제 사용자의 발화에서 근거를
+  찾도록 프롬프트로 강제되며, 감정 팔레트(플루치크 8대분류 기반)를 우선 참조합니다. 버튼
+  때문에 대화 맥락이 끊기는 문제를 피하기 위해, 칩은 항상 "직접 쓸게요" 이탈구를 함께
+  제공합니다.
+- **메시지 수정** — 사용자 메시지를 수정하면 그 이후 대화(AI 답변 포함)는 조용히 잘려나가고,
+  수정된 내용으로 자연스럽게 이어갑니다.
 - **결과가 아니라 과정을 책임진다** — "기분이 나아진다"를 약속하지 않고, 맥락 연속성·비판단·
   위기 시 즉시 전문 자원 연결이라는 세 가지만 기능적으로 보장합니다.
 - **위기 신호는 모델에 맡기지 않는다** — 자해·자살 관련 표현은 LLM 호출 전에 서버에서
   정규식으로 먼저 걸러내, 항상 동일하고 검증된 응답(위기상담 전화번호)으로 연결됩니다.
   모델이 이 케이스에 즉흥적으로 답하는 경로 자체가 없습니다.
 
+## 화면 구성
+
+체크인 대화 하나만 있는 게 아니라, 감정을 "쌓고 돌아보는" 작은 세계로 구성했습니다.
+
+- **온보딩** — 3D 해달 마스코트가 반겨주고, 오늘 기분을 고른 뒤 이메일/비밀번호로 가입 또는
+  로그인합니다.
+- **웰컴** — 홈 화면. 대화 시작하기, 쌓아온 기록 보기, 그리고 두 가지 놀이 화면으로 진입.
+- **체크인 대화** — 핵심 기능. 감정 칩 + 자유 입력으로 대화하며, 대화가 무르익으면 스스로
+  감정을 정의하는 단계(`SelfDefine`)를 거쳐 마무리 요약 카드로 이어집니다.
+- **쌓아온 기록 (Archive)** — 대화를 마칠 때마다 조개가 조금씩 매끄러워지는 진행도 표시,
+  그리고 감정 카테고리별로 기록을 모아보는 "진주 창고"(8+1 그리드).
+- **함께 떠다니기** — 3D로 손을 맞잡고 떠 있는 해달 무리 옆에, 물방울에 감싸인 해달 한 마리를
+  드래그해서 붙였다 떼었다 할 수 있는 인터랙티브 씬.
+- **말랑말랑 놀아주기** — 눌러서 늘리고 놓으면 스프링 물리로 통통 튕기는, 순수하게 노는 화면.
+
 ## 기술 구조
 
 ```
-├── src/                 # React + TypeScript 프론트엔드 (Vite)
-│   ├── App.tsx           # 대화 상태 관리 (dialogue → closing / safety)
-│   ├── components/       # 말풍선, 감정 칩, 입력창, 마무리 요약, 안전 카드
-│   └── types.ts          # 프론트-백엔드 공유 응답 스키마
-├── api/chat.ts           # Vercel 서버리스 함수 — Claude API 프록시
+├── src/
+│   ├── App.tsx                 # 화면 전환 + 로그인 세션 관리
+│   ├── screens/                 # Onboarding / Welcome / ChatScreen / Archive /
+│   │                             #   FloatTogether / SquishyOtter / ResetPassword
+│   ├── components/               # 말풍선, 감정 칩, 입력창, 3D 오터/조개 뷰어 등
+│   ├── otter/                    # GLB 모델 로더 + 조개 폴리싱 재질 로직
+│   ├── archive.ts                # 감정 기록 CRUD (Supabase)
+│   ├── profile.ts                # 인증(가입/로그인/로그아웃/비밀번호 재설정)
+│   ├── emotionPalette.ts         # 감정 팔레트 + 카테고리 분류 로직
+│   ├── analytics.ts              # 화면 방문/대화 완료·이탈 이벤트 로깅
+│   └── supabaseClient.ts
+├── api/chat.ts                  # Vercel 서버리스 함수 — OpenAI API 프록시
+├── supabase/schema.sql          # DB 테이블 + RLS 정책
 └── vercel.json
 ```
 
 **구조화 출력**: 프론트엔드가 감정 칩 버튼이나 마무리 요약 카드를 렌더링하려면 AI 응답이
-예측 가능한 형태여야 합니다. `api/chat.ts`는 Claude API를 `tool_choice`로 강제해, 모델이
-자유 텍스트가 아니라 항상 `{ stage, message, emotion_options?, summary? }` 형태의 JSON을
-반환하도록 만듭니다.
+예측 가능한 형태여야 합니다. `api/chat.ts`는 OpenAI API를 `tool_choice`로 강제해, 모델이
+자유 텍스트가 아니라 항상 `{ stage, message, option_type?, emotion_options?, summary? }`
+형태의 JSON을 반환하도록 만듭니다.
 
 **API 키는 절대 클라이언트에 노출되지 않습니다.** 브라우저는 `/api/chat`만 호출하고, 실제
-`ANTHROPIC_API_KEY`는 Vercel 서버리스 함수 안에서만 사용됩니다.
+`OPENAI_API_KEY`는 Vercel 서버리스 함수 안에서만 사용됩니다.
+
+**로그인/DB**: Supabase Auth(이메일+비밀번호)로 계정을 관리하고, 감정 기록은
+`archive_records` 테이블에 저장됩니다. Row Level Security로 본인 기록만 읽고 쓸 수
+있습니다 — 어느 기기에서 로그인하든 같은 기록을 이어서 볼 수 있는 이유입니다.
 
 ## 로컬에서 실행하기
 
 ```bash
 npm install
-cp .env.example .env.local   # ANTHROPIC_API_KEY 입력
-npx vercel dev                # 프론트엔드 + /api 서버리스 함수를 함께 실행
 ```
 
-`vite dev`만 실행하면 `/api/chat`가 동작하지 않습니다 (서버리스 함수는 Vercel 런타임에서만
-실행되므로, 로컬에서도 `vercel dev`를 사용해야 합니다).
+`.env.local` 파일을 만들고 아래 값을 채웁니다.
+
+```
+OPENAI_API_KEY=sk-...
+VITE_SUPABASE_URL=https://xxxx.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJ...
+```
+
+Supabase 대시보드 → SQL Editor에서 `supabase/schema.sql` 내용을 한 번 실행해 테이블을
+만들어줍니다.
+
+```bash
+npx vercel dev    # 프론트엔드 + /api 서버리스 함수를 함께 실행
+```
+
+`npm run dev`(순수 Vite)만 실행하면 `/api/chat`가 동작하지 않습니다 — 서버리스 함수는
+Vercel 런타임에서만 실행되므로, 로컬에서도 `vercel dev`를 사용해야 합니다.
 
 ## 배포하기 (Vercel)
 
@@ -63,14 +107,18 @@ npx vercel dev                # 프론트엔드 + /api 서버리스 함수를 �
 2. [vercel.com](https://vercel.com)에서 New Project → 이 레포 선택.
 3. 프레임워크는 Vite로 자동 인식됩니다. Build Command/Output은 `vercel.json`에 이미 지정돼
    있습니다.
-4. **Settings → Environment Variables**에 `ANTHROPIC_API_KEY`를 추가합니다.
-5. Deploy. 완료되면 `https://<project>.vercel.app`에서 바로 접속 가능합니다.
+4. **Settings → Environment Variables**에 `OPENAI_API_KEY`, `VITE_SUPABASE_URL`,
+   `VITE_SUPABASE_ANON_KEY`를 추가합니다 (`VITE_` 접두사 변수는 Production/Preview에서
+   "Non-sensitive"로만 저장할 수 있습니다 — 클라이언트 번들에 포함되는 값이라 원래 그렇습니다).
+5. Supabase 대시보드 → Authentication → URL Configuration → Redirect URLs에 배포 주소를
+   추가합니다 (비밀번호 재설정 링크가 정상 동작하려면 필요).
+6. Deploy. 완료되면 `https://<project>.vercel.app`에서 바로 접속 가능합니다.
 
 ## 알려진 한계 (포트폴리오 회고용)
 
-- 1세션 완결형 프로토타입입니다. 여러 날에 걸쳐 맥락을 축적하는 것은 이번 범위 밖입니다
-  (다음 단계로 로컬 스토리지 또는 서버 저장 기반 세션 이어가기를 고려할 수 있습니다).
 - 위기 감지는 키워드 매칭이라 재현율이 완벽하지 않습니다. 실제 서비스라면 분류 모델이나
   다중 신호(대화 톤, 반복 패턴 등)를 함께 써야 합니다.
 - 원 논문처럼 검증된 심리 척도로 이 프로토타입의 효과를 측정하지는 않았습니다 — 이 버전은
   인터랙션 구조 자체를 만들어보는 것이 목적입니다.
+- 대화 이탈/완료는 이벤트 로그(`app_events` 테이블)로 남지만, 별도 대시보드는 없고 Supabase
+  SQL Editor에서 직접 쿼리해서 확인해야 합니다.
